@@ -1,37 +1,83 @@
-name: Deploy Media Processor
+name: Deploy Media Processor (Pre-built Build)
 
 on:
   push:
     branches:
       - main
+      - staging
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  deploy:
+  build-and-push:
+    name: Build & Push Docker Image
     runs-on: ubuntu-latest
-
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+      owner: ${{ steps.vars.outputs.owner }}
     steps:
-      - name: Deploy via SSH
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set Image Tag
+        id: vars
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=staging" >> "$GITHUB_OUTPUT"
+          fi
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and Push Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.vars.outputs.owner }}/tratofacil-media-processor:${{ steps.vars.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-vps:
+    name: Deploy to VPS
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Execute Remote SSH Deploy
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
-            set -e
-
-            echo "📦 Updating repo..."
-            cd /root/tratofacil/media-processor
-            git fetch --all
-            git reset --hard origin/main
-
+            set -euo pipefail
+            TAG="${{ needs.build-and-push.outputs.tag }}"
             
-
-            echo "🐳 Building container..."
-            cd /root/tratofacil
-            docker compose build media-processor
-
-            echo "🚀 Restarting service..."
-            docker compose up -d --no-deps media-processor
-
-            echo "🧹 Cleaning images..."
-            docker image prune -f
+            if [ "$TAG" = "latest" ]; then
+              echo "🚀 Desplegando Media Processor en PRODUCCIÓN..."
+              cd /root/tratofacil
+              docker compose -p tratofacil -f docker-compose.yml pull media-processor
+              docker compose -p tratofacil -f docker-compose.yml up -d --no-deps media-processor
+              docker image prune -f
+            else
+              echo "🧪 Desplegando Media Processor en STAGING..."
+              cd /root/tratofacil
+              docker compose -p tratofacil-staging -f docker-compose.staging.yml pull media-processor
+              if docker compose -p tratofacil-staging -f docker-compose.staging.yml ps -q media-processor | grep -q .; then
+                docker compose -p tratofacil-staging -f docker-compose.staging.yml up -d --no-deps media-processor
+              fi
+              docker image prune -f
+            fi

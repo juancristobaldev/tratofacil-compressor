@@ -10,7 +10,8 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test": "../tratofacil-api/node_modules/.bin/jest --config jest.config.js --watchman=false"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.850.0",

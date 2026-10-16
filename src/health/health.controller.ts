@@ -12,21 +12,26 @@ export class HealthController {
 
   @Get('health')
   async check() {
-    const redis = await this.mediaQueue.client.ping();
-    const waiting = await this.mediaQueue.getWaitingCount();
-    const active = await this.mediaQueue.getActiveCount();
-    const failed = await this.mediaQueue.getFailedCount();
-    const delayed = await this.mediaQueue.getDelayedCount();
+    let redisStatus = 'error';
+    let queueStats = { waiting: 0, active: 0, delayed: 0, failed: 0 };
+
+    try {
+      const ping = await this.mediaQueue.client.ping();
+      redisStatus = ping === 'PONG' ? 'connected' : 'error';
+      queueStats.waiting = await this.mediaQueue.getWaitingCount();
+      queueStats.active = await this.mediaQueue.getActiveCount();
+      queueStats.delayed = await this.mediaQueue.getDelayedCount();
+      queueStats.failed = await this.mediaQueue.getFailedCount();
+    } catch {
+      redisStatus = 'disconnected';
+    }
 
     return {
-      status: 'ok',
-      redis: redis === 'PONG' ? 'connected' : 'error',
+      status: redisStatus === 'connected' ? 'ok' : 'degraded',
+      redis: redisStatus,
       bull: {
         queue: 'media',
-        waiting,
-        active,
-        delayed,
-        failed,
+        ...queueStats,
       },
     };
   }

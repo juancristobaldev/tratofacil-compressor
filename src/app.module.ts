@@ -22,15 +22,17 @@ import { QueueModule } from './queue/queue.module';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         redis: {
-          host: configService.get<string>('REDIS_HOST'),
-          port: Number(configService.get<string>('REDIS_PORT')),
+          host: configService.get<string>('REDIS_HOST', 'localhost'),
+          port: Number(configService.get<string>('REDIS_PORT', '6379')),
           password: configService.get<string>('REDIS_PASSWORD'),
           db: Number(configService.get<string>('REDIS_DB') || 0),
           enableOfflineQueue: true,
           maxRetriesPerRequest: null,
         },
+        prefix: configService.get<string>('BULL_PREFIX', 'tratofacil'),
       }),
     }),
+
     QueueModule,
     PrismaModule,
     S3Module,

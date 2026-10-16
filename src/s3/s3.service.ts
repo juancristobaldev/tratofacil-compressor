@@ -15,22 +15,25 @@ export class S3Service {
   private readonly logger = new Logger(S3Service.name);
 
   constructor() {
-    const region = process.env.AWS_REGION;
+    const region = process.env.AWS_REGION || 'auto';
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
     const bucket = process.env.AWS_BUCKET_NAME;
+    const endpoint = process.env.AWS_ENDPOINT;
 
-    if (!region || !accessKeyId || !secretAccessKey || !bucket) {
+    if (!accessKeyId || !secretAccessKey || !bucket) {
       throw new Error(
-        'Faltan variables de entorno S3: AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_BUCKET_NAME',
+        'Faltan variables de entorno S3/R2: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_BUCKET_NAME',
       );
     }
 
     this.client = new S3Client({
       region,
+      endpoint: endpoint || undefined,
       credentials: { accessKeyId, secretAccessKey },
     });
     this.bucketName = bucket;
+
   }
 
   async uploadFile(key: string, buffer: Buffer, mimeType: string): Promise<string> {
